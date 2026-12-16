@@ -17,6 +17,10 @@ from app.settings import (
 
 
 def test_env_overrides_user_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Env vars outrank settings.json by design, so make sure none leak in from the
+    # real shell / project .env (e.g. DEFAULT_MODEL=claude-sonnet-4-5).
+    for key in ("DEFAULT_MODEL", "FALLBACK_MODEL"):
+        monkeypatch.delenv(key, raising=False)
     data_dir = tmp_path / "data"
     data_dir.mkdir(exist_ok=True)
     user = data_dir / "settings.json"

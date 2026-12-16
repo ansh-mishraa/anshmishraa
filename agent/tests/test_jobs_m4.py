@@ -101,7 +101,7 @@ async def test_worker_processes_echo(db_session: AsyncSession) -> None:
     limiter = asyncio.Semaphore(2)
     assert await process_one("w1", limiter) is True
 
-    await db_session.expire_all()
+    db_session.expire_all()  # sync method, not awaitable
     refreshed = await db_session.scalar(select(Job).where(Job.id == job.id))
     assert refreshed is not None
     assert refreshed.status == "succeeded"
