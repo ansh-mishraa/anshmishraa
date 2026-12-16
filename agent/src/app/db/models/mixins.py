@@ -22,3 +22,11 @@ class TimestampMixin:
         nullable=False,
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+
+
+class SoftDeleteMixin:
+    """Rows are hidden (not removed) when deleted; `deleted_at` says when. Restorable until purged."""
+
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )

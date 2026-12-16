@@ -7,10 +7,10 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.db.models.mixins import TimestampMixin, new_id
+from app.db.models.mixins import SoftDeleteMixin, TimestampMixin, new_id
 
 
-class CalendarEvent(Base, TimestampMixin):
+class CalendarEvent(Base, TimestampMixin, SoftDeleteMixin):
     __tablename__ = "calendar_events"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)

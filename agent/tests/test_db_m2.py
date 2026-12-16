@@ -139,3 +139,71 @@ async def test_purge_expired_notes(session: AsyncSession) -> None:
     )
     await session.commit()
     assert deleted["notes"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_note_soft_delete_list_and_restore(session: AsyncSession) -> None:
+    from app.errors import NotFoundError
+
+    notes = NoteRepository(session)
+    note = await notes.create(title="Plan", body="original body")
+    await notes.update(note.id, expected_version=1, body="edited body")
+    await session.commit()
+
+    await notes.delete(note.id)
+    await session.commit()
+
+    # hidden from get / list / search, visible in the trash
+    with pytest.raises(NotFoundError):
+        await notes.get(note.id)
+    assert all(n.id != note.id for n in await notes.list_notes())
+    assert all(n.id != note.id for n in await notes.search("edited"))
+    assert any(n.id == note.id for n in await notes.list_notes(deleted=True))
+    with pytest.raises(NotFoundError):
+        await notes.update(note.id, expected_version=3, body="nope")
+
+    # history keeps unique, increasing versions: 1 create, 2 update, 3 delete
+    assert [h.version for h in await notes.history(note.id)] == [1, 2, 3]
+
+    # restoring an old version also brings the deleted note back
+    restored = await notes.restore(note.id, to_version=1)
+    await session.commit()
+    assert restored.deleted_at is None
+    assert restored.body == "original body"
+    assert restored.version == 4
+    assert any(n.id == note.id for n in await notes.list_notes())
+
+    with pytest.raises(NotFoundError):
+        await notes.restore(note.id, to_version=99)
+
+
+@pytest.mark.asyncio
+async def test_task_soft_delete_undelete_and_trash_purge(session: AsyncSession) -> None:
+    tasks = TaskRepository(session)
+    task = await tasks.create(title="Old chore", description="x")
+    await session.commit()
+
+    await tasks.delete(task.id)
+    await session.commit()
+    assert all(t.id != task.id for t in await tasks.list_tasks())
+
+    undeleted = await tasks.undelete(task.id)
+    await session.commit()
+    assert undeleted.deleted_at is None
+
+    await tasks.delete(task.id)
+    await session.commit()
+    await session.execute(
+        text("UPDATE tasks SET deleted_at = NOW() - INTERVAL '40 days' WHERE id = :id"),
+        {"id": task.id},
+    )
+    await session.commit()
+    purged = await purge_expired(
+        session,
+        retention_days_notes=730,
+        retention_days_tasks=365,
+        retention_days_messages=730,
+        retention_days_trash=30,
+    )
+    await session.commit()
+    assert purged["trash"] >= 1

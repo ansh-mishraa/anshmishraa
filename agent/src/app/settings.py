@@ -18,6 +18,7 @@ SAFE_RELOAD_FIELDS = frozenset(
         "retention_days_notes",
         "retention_days_tasks",
         "retention_days_messages",
+        "retention_days_trash",
         "rate_limit_per_minute",
         "max_request_bytes",
         "hook_command",
@@ -91,6 +92,7 @@ class Settings(BaseSettings):
     retention_days_notes: int = 730
     retention_days_tasks: int = 365
     retention_days_messages: int = 730
+    retention_days_trash: int = 30  # soft-deleted items are purged for good after this long
 
     api_host: str = "127.0.0.1"
     api_port: int = 8000

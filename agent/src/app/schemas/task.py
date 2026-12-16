@@ -30,6 +30,7 @@ class TaskRead(BaseModel):
     version: int
     created_at: datetime
     updated_at: datetime
+    deleted_at: datetime | None = None
 
 
 class TaskSearchResult(BaseModel):

@@ -5,10 +5,10 @@ from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.db.models.mixins import TimestampMixin, new_id
+from app.db.models.mixins import SoftDeleteMixin, TimestampMixin, new_id
 
 
-class Note(Base, TimestampMixin):
+class Note(Base, TimestampMixin, SoftDeleteMixin):
     __tablename__ = "notes"
     __table_args__ = (Index("ix_notes_search_vector", "search_vector", postgresql_using="gin"),)
 
