@@ -1,0 +1,26 @@
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+dist/
+build/
+data/
+*.db
+.observability/
+observability/
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+seed-data/**
+!seed-data/README.md
+seed-data copy/

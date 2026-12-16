@@ -1,0 +1,16 @@
+# Progress tracker
+
+Tick **Self-verified** only when your scenarios/tests pass and earlier milestones still work.
+
+| Milestone | Started | Deliverables done | Plan and gap log | Self-verified | Submitted | Notes |
+|-----------|---------|-------------------|------------------|---------------|-----------|-------|
+| M1 Foundation | | | | | | Partial: settings/paths/logging/observability + Docker |
+| M2 Data layer | | | | | | |
+| M3 Service + API | ✓ | ✓ | ✓ | | | branch work on main earlier |
+| M4 Jobs + streaming | ✓ | in progress | plan in plans/M4.md | | | `milestone/m4-jobs` |
+| M5 LLM gateway | ✓ | ✓ (offline) | plans/M5-plan.md | | | Anthropic; branch `milestone/m5-llm`; migration + live smoke pending Docker/key |
+| M6 Knowledge + RAG | | | | | | pgvector |
+| M7 Assistants + memory | | | | | | |
+| M8 Safety | | | | | | |
+| M9 Multi-agent + workflows | | | | | | |
+| M10 Monitor + ship | | | | | | |
