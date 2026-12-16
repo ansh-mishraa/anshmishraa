@@ -79,4 +79,5 @@ class ChatResponse(BaseModel):
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
     sources: list[dict[str, Any]] = Field(default_factory=list)
     conflicts: list[dict[str, Any]] = Field(default_factory=list)
+    run_id: str | None = None  # set when the reply came from a durable agent run (meetings, decks, email)
     route: RouteRead | None = None

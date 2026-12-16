@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable
@@ -16,6 +17,8 @@ from app.llm.gateway import LLMGateway
 from app.llm.types import ChatMessage
 from app.settings import get_settings
 
+logger = logging.getLogger(__name__)
+
 ToolFn = Callable[[dict[str, Any]], Awaitable[Any]]
 
 _ACTION = re.compile(r"^ACTION\s+(\{.*\})\s*$", re.MULTILINE)
@@ -30,6 +33,7 @@ class AssistantReply:
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     sources: list[dict[str, Any]] = field(default_factory=list)
     conflicts: list[dict[str, Any]] = field(default_factory=list)
+    run_id: str | None = None
 
 
 def parse_action(text: str) -> tuple[str, dict[str, Any] | None]:
@@ -65,6 +69,38 @@ class BaseAssistant:
 
     def tools(self) -> dict[str, ToolFn]:
         return {}
+
+    # long-term memory ---------------------------------------------------
+
+    def memory(self):
+        from app.agents.memory import MemoryService
+        from app.agents.stores import DbMemoryStore
+
+        return MemoryService(DbMemoryStore(self.session))
+
+    async def _with_memory(self, system: str, text: str) -> str:
+        """Add the few memories that matter for this message. Never blocks the reply."""
+        if not get_settings().memory_inject:
+            return system
+        try:
+            svc = self.memory()
+            block = svc.as_prompt_block(await svc.relevant(text))
+        except Exception as exc:  # noqa: BLE001 - memory is a bonus, not a dependency
+            logger.warning("memory lookup failed", extra={"error": str(exc)})
+            return system
+        return f"{system}\n\n{block}" if block else system
+
+    async def _maybe_learn(self, text: str, conversation_id: str) -> None:
+        if not get_settings().memory_auto_learn:
+            return
+        try:
+            from app.agents.common import AgentLLM
+
+            await self.memory().learn_from_text(
+                AgentLLM(self.gateway), text, source={"type": "chat", "ref": f"conversation {conversation_id}"}
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("memory learning failed", extra={"error": str(exc)})
 
     # shared flow --------------------------------------------------------
 
@@ -103,7 +139,7 @@ class BaseAssistant:
         history = await self._history(conv_id)
         await self.messages.create(conversation_id=conv_id, role="user", content=text)
 
-        system = await self.system_prompt()
+        system = await self._with_memory(await self.system_prompt(), text)
         prompt = [ChatMessage("system", system), *history, ChatMessage("user", text)]
         prompt = build_context(prompt, max_chars=get_settings().llm_context_max_chars)
 
@@ -121,6 +157,7 @@ class BaseAssistant:
                 reply_text = (reply_text + f"\n{outcome}").strip()
 
         await self.messages.create(conversation_id=conv_id, role="assistant", content=reply_text)
+        await self._maybe_learn(text, conv_id)
         return AssistantReply(
             conversation_id=conv_id,
             text=reply_text,

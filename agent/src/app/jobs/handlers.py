@@ -103,7 +103,25 @@ async def handle_index_folder(session: AsyncSession, job: Job) -> dict[str, Any]
     return report.as_dict()
 
 
+async def handle_agent_run(session: AsyncSession, job: Job) -> dict[str, Any]:
+    """Run (or resume) a durable agent run in the worker.
+
+    Temporary trouble raises, so the job queue retries it later with backoff and the run continues from
+    its last saved step. A permanent failure is recorded on the run itself; the job did its work."""
+    from app.agents.common import TEMPORARY, TemporaryAgentError
+    from app.llm.gateway import LLMGateway
+    from app.llm.ledger import DbLedger
+    from app.services.runs import RunManager
+
+    run_id = str(job.payload.get("run_id") or "")
+    run = await RunManager(session, LLMGateway(ledger=DbLedger(session))).execute(run_id)
+    if run.status == "interrupted" and run.error_kind == TEMPORARY:
+        raise TemporaryAgentError(run.error or "temporary failure")
+    return {"run_id": run.id, "status": run.status, "error": run.error}
+
+
 HANDLERS: dict[str, Handler] = {
+    "agent_run": handle_agent_run,
     "index_folder": handle_index_folder,
     "echo": handle_echo,
     "sleep": handle_sleep,

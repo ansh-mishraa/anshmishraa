@@ -7,7 +7,7 @@ Order of decisions:
   3. the LLM failed / answered nonsense        -> keyword heuristic (method "heuristic")
   4. nothing matches                           -> chatbot (method "default")
 
-New assistants (memory, mail, meetings, workflows in M7-M9) only need to be added to
+New assistants (workflows in M8-M9, ...) only need to be added to
 `ASSISTANTS` with a `description`; the router prompt is built from that registry.
 """
 
@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.agents.meetings import parse_turns
 from app.assistants.base import AssistantReply, BaseAssistant
 from app.assistants.kinds import ASSISTANTS, PersonalisedAssistant
 from app.errors import ValidationAppError
@@ -41,9 +42,13 @@ _KEYWORDS: dict[str, re.Pattern[str]] = {
     "research": re.compile(r"\b(compare|across|research|summari[sz]e|differences?|versus|vs\.?)\b", re.I),
     "documents": re.compile(r"\b(documents?|policy|policies|charter|report|pdf|docx|file|according to|in my files)\b", re.I),
     "personalised": re.compile(r"\b(my (preferences?|style|tone|profile)|about me|how i like)\b", re.I),
+    "meetings": re.compile(r"\b(transcripts?|minutes|action items?|commitments?|follow-?ups?|who promised|meeting notes|mt\d{2}-[\w-]+\.(txt|md|vtt))\b", re.I),
+    "presentations": re.compile(r"\b(presentation|slides?|slide deck|deck|powerpoint|pitch)\b", re.I),
+    "email": re.compile(r"\b(draft (a |an |the )?(reply|email|response)|reply to (this|that|the|him|her|them)|(this|that|the|my) (e-?mails?|inbox)|e-?mail (from|thread))\b", re.I),
+    "memory": re.compile(r"\b(remember|forget|what do you (know|remember)|why do you (think|believe))\b", re.I),
 }
 # Ties go to the earlier entry: specific tools beat the broad document/research buckets.
-_PRIORITY = ["calendar", "tasks", "notes", "tabular", "documents", "research", "personalised"]
+_PRIORITY = ["memory", "meetings", "presentations", "email", "calendar", "tasks", "notes", "tabular", "documents", "research", "personalised"]
 
 
 @dataclass
@@ -72,6 +77,8 @@ def describe_assistants() -> list[dict[str, str]]:
 
 
 def heuristic_route(message: str) -> RouteDecision:
+    if "meetings" in ASSISTANTS and _looks_like_transcript(message):
+        return RouteDecision("meetings", "heuristic", "message looks like a pasted transcript")
     scores = {kind: len(p.findall(message)) for kind, p in _KEYWORDS.items() if kind in ASSISTANTS}
     best = max(scores.values(), default=0)
     if best == 0:
@@ -80,6 +87,12 @@ def heuristic_route(message: str) -> RouteDecision:
         if scores.get(kind) == best:
             return RouteDecision(kind, "heuristic", f"keywords matched for {kind}")
     return RouteDecision(DEFAULT_ASSISTANT, "default", "no keyword matched")
+
+
+def _looks_like_transcript(message: str) -> bool:
+    if re.search(r"^\s*(from|to|subject|cc):", message, re.I | re.M):
+        return False
+    return len(parse_turns(message)[0]) >= 3
 
 
 def parse_route(text: str) -> RouteDecision | None:

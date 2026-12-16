@@ -109,5 +109,6 @@ def _to_response(reply: AssistantReply, route: RouteRead | None = None) -> ChatR
         tool_calls=reply.tool_calls,
         sources=reply.sources,
         conflicts=reply.conflicts,
+        run_id=reply.run_id,
         route=route,
     )

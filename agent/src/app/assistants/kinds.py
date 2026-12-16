@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import select
 
 from app.assistants.base import BaseAssistant, ToolFn
+from app.assistants.agents import EmailAssistant, MeetingAssistant, MemoryAssistant, PresentationAssistant
 from app.assistants.knowledge import DocumentQAAssistant, ResearchAssistant, TabularAssistant
 from app.db.models import MemoryItem
 from app.errors import ValidationAppError
@@ -199,4 +200,8 @@ ASSISTANTS: dict[str, type[BaseAssistant]] = {
     "documents": DocumentQAAssistant,
     "research": ResearchAssistant,
     "tabular": TabularAssistant,
+    "meetings": MeetingAssistant,
+    "presentations": PresentationAssistant,
+    "email": EmailAssistant,
+    "memory": MemoryAssistant,
 }

@@ -15,6 +15,7 @@ filtered by sensitivity and the allowlisted roots.
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +28,8 @@ from app.knowledge.catalog import allowed_sensitivities
 from app.knowledge.contradictions import Conflict, DocText, find_conflicts
 from app.knowledge.embeddings import Embedder, get_embedder, to_pg_vector
 from app.settings import get_settings
+
+logger = logging.getLogger(__name__)
 
 RRF_K = 60
 COVERAGE_WEIGHT = 0.005
@@ -176,16 +179,21 @@ class Retriever:
             query, tokens, allowed, s.rag_candidates, document_ids
         )
         if not rows:
-            return RetrievalResult(query, [], no_answer=True, reason="no_candidates")
+            reason = await self._explain_no_candidates(allowed)
+            logger.info("retrieval no answer query=%r reason=%s", query, reason)
+            return RetrievalResult(query, [], no_answer=True, reason=reason)
 
         scores = rrf_merge(fts_order, vec_order)
         passages: list[Passage] = []
+        blocked = weak = 0
         for cid, row in rows.items():
             if not path_is_allowed(row["path"], within=within):
-                continue  # boundary re-checked at read time (root removed / folder now denied)
+                blocked += 1  # boundary re-checked at read time (root removed / folder now denied)
+                continue
             cov = term_coverage(tokens, row["text"])
             sim = vec_sim.get(cid)
             if not ((sim is not None and sim >= s.rag_min_similarity) or cov >= MIN_COVERAGE):
+                weak += 1
                 continue
             p = Passage(
                 chunk_id=cid, document_id=row["document_id"], path=row["path"], rel_path=row["rel_path"],
@@ -202,7 +210,16 @@ class Retriever:
         passages.sort(key=lambda p: p.score, reverse=True)
         passages = self._collapse_copies(passages)[:top_k]
         if not passages:
-            return RetrievalResult(query, [], no_answer=True, reason="below_threshold")
+            if blocked and not weak:
+                reason = (
+                    f"outside_boundary: {blocked} matching passage(s) were found but their files "
+                    "are not under WORKSPACE_ROOTS (or are in KNOWLEDGE_DENIED_DIRS) for this "
+                    "process - check WORKSPACE_ROOTS in the API's environment"
+                )
+            else:
+                reason = f"below_threshold: {weak} weak match(es), {blocked} outside boundary"
+            logger.info("retrieval no answer query=%r reason=%s", query, reason)
+            return RetrievalResult(query, [], no_answer=True, reason=reason)
 
         if not document_ids:
             passages += await self._sibling_versions(query, passages, allowed, within)
@@ -214,6 +231,27 @@ class Retriever:
         return RetrievalResult(query, passages, conflicts)
 
     # -- internals ------------------------------------------------------
+
+    async def _explain_no_candidates(self, allowed: list[str]) -> str:
+        """Say WHY nothing matched: empty index, hidden by sensitivity, or just no match."""
+        row = (
+            await self.session.execute(
+                text(
+                    "SELECT count(*) FILTER (WHERE status = 'indexed') AS indexed, "
+                    "count(*) FILTER (WHERE status = 'indexed' AND NOT sensitivity = ANY(:allowed)) AS hidden "
+                    "FROM documents"
+                ),
+                {"allowed": allowed},
+            )
+        ).mappings().one()
+        if not row["indexed"]:
+            return "no_candidates: nothing is indexed yet (run POST /v1/knowledge/index)"
+        if row["hidden"]:
+            return (
+                f"no_candidates: {row['hidden']} indexed document(s) are above the allowed sensitivity "
+                f"({allowed[-1]}); raise RAG_MAX_SENSITIVITY or pass max_sensitivity"
+            )
+        return "no_candidates: no indexed passage matched the query words or meaning"
 
     async def _candidates(self, query, tokens, allowed, limit, document_ids):
         doc_filter = " AND d.id = ANY(:doc_ids)" if document_ids else ""

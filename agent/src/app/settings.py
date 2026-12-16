@@ -34,6 +34,14 @@ SAFE_RELOAD_FIELDS = frozenset(
         "rag_min_similarity",
         "rag_max_sensitivity",
         "job_lock_timeout_s",
+        "agent_max_revisions",
+        "agent_node_retries",
+        "agent_retry_wait_ms",
+        "memory_half_life_days",
+        "memory_min_confidence",
+        "memory_conflict_gap",
+        "memory_inject",
+        "memory_auto_learn",
     }
 )
 RESTART_REQUIRED_FIELDS = frozenset(
@@ -125,6 +133,16 @@ class Settings(BaseSettings):
     rag_min_similarity: float = 0.35  # MiniLM cosine: related ~0.4-0.7, unrelated ~0-0.2
     # highest sensitivity label an answer may draw on: Public < Internal < Confidential < Restricted
     rag_max_sensitivity: str = "Confidential"
+
+    # M7 agent runs and long-term memory
+    agent_max_revisions: int = 2  # hard cap on self-check critique/revise rounds
+    agent_node_retries: int = 3  # tries per step for temporary failures (rate limit, timeout)
+    agent_retry_wait_ms: int = 300
+    memory_half_life_days: int = 90  # unconfirmed facts lose half their confidence this often
+    memory_min_confidence: float = 0.25  # below this (after decay) a fact is dropped
+    memory_conflict_gap: float = 0.2  # auto-resolve a conflict only if confidences differ this much
+    memory_inject: bool = True  # show relevant memories to every assistant
+    memory_auto_learn: bool = False  # learn from every user message (costs one extra model call)
 
     # M4 jobs / streaming / uploads
     max_concurrent_jobs: int = 2

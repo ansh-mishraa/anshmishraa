@@ -14,6 +14,7 @@ DEFAULT_MISSED_POLICY: dict[str, MissedPolicy] = {
     "import_upload": "run_late",
     "stream_demo": "drop",
     "index_folder": "merge",  # many missed re-index requests collapse into one
+    "agent_run": "run_late",  # an analysis the user asked for is still wanted after downtime
 }
 
 

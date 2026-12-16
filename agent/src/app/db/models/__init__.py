@@ -1,3 +1,12 @@
+from app.db.models.agents import (
+    AgentCheckpoint,
+    AgentRun,
+    AgentRunEvent,
+    Commitment,
+    MemoryBlock,
+    MemoryFact,
+    Meeting,
+)
 from app.db.models.calendar_event import CalendarEvent
 from app.db.models.change_history import ChangeHistory
 from app.db.models.conversation import Conversation

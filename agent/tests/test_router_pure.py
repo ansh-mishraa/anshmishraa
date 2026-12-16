@@ -81,3 +81,18 @@ async def test_provider_outage_never_breaks_routing() -> None:
     decision = await router.route("Schedule a meeting with Priya")
     assert decision.assistant == "calendar" and decision.method == "heuristic"
     assert (await router.route("hello there")).assistant == "chatbot"
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("Priya: I'll sort that by Friday.\nOmar: Fine.\nKaran: Sure, tomorrow.", "meetings"),
+        ("What commitments are still open from the meeting minutes?", "meetings"),
+        ("Make a 6 slide deck about Q3 results", "presentations"),
+        ("Draft a reply to this email from the vendor", "email"),
+        ("Remember that I prefer short answers", "memory"),
+        ("Why do you think I prefer Hindi?", "memory"),
+    ],
+)
+def test_heuristic_routes_m7_assistants(message: str, expected: str) -> None:
+    assert heuristic_route(message).assistant == expected
