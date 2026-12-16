@@ -1,0 +1,42 @@
+{
+  "_note": "Your own question set. 'todo' entries are skipped until you fill them from facts you actually find in documents/. Add expect_any (strings that must appear in a retrieved passage) and expect_doc (path fragments).",
+  "questions": [
+    {
+      "id": "unk-1",
+      "kind": "unknown",
+      "question": "What is the name of the chief executive's pet parrot?"
+    },
+    {
+      "id": "unk-2",
+      "kind": "unknown",
+      "question": "Which satellite launched the Helio Foods loyalty programme?"
+    },
+    {
+      "id": "con-leave",
+      "kind": "contradiction",
+      "question": "How many days of annual leave do employees get under the leave policy?",
+      "expect_unit": "day"
+    },
+    {
+      "id": "con-charter",
+      "kind": "contradiction",
+      "question": "What are the Alpha project charter budget and timeline?"
+    },
+    {
+      "id": "ans-1",
+      "kind": "answerable",
+      "todo": true,
+      "question": "FILL IN: a question whose answer is in exactly one document",
+      "expect_any": ["FILL IN exact fact"],
+      "expect_doc": ["work/alpha"]
+    },
+    {
+      "id": "ans-2",
+      "kind": "answerable",
+      "todo": true,
+      "question": "FILL IN: a spreadsheet-style fact (budget tracker / risk register)",
+      "expect_any": ["FILL IN"],
+      "expect_doc": ["alpha-budget-tracker"]
+    }
+  ]
+}

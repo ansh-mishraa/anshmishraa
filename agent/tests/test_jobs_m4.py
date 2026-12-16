@@ -7,6 +7,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.db.base import Base
+from tests._db import create_schema
 from app.db.session import reset_engine
 from app.jobs.policies import apply_missed_policy, backoff_seconds, resolve_missed_policy
 from app.main import create_app
@@ -23,7 +24,7 @@ async def db_session():
     settings = get_settings()
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        await create_schema(conn)
         await conn.execute(
             __import__("sqlalchemy").text(
                 "TRUNCATE job_attempts, jobs, scheduled_jobs, upload_sessions CASCADE"
@@ -116,7 +117,7 @@ async def test_jobs_api_and_stream() -> None:
     settings = get_settings()
     engine = create_async_engine(settings.database_url, pool_pre_ping=True)
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        await create_schema(conn)
     await engine.dispose()
 
     app = create_app()

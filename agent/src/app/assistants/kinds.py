@@ -7,10 +7,13 @@ from typing import Any
 from sqlalchemy import select
 
 from app.assistants.base import BaseAssistant, ToolFn
+from app.assistants.knowledge import DocumentQAAssistant, ResearchAssistant, TabularAssistant
 from app.db.models import MemoryItem
 from app.errors import ValidationAppError
 from app.schemas.calendar_event import CalendarEventCreate
+from app.schemas.note import NoteCreate
 from app.schemas.task import TaskCreate, TaskUpdate
+from app.services.notes import NoteService
 from app.services.calendar import CalendarService
 from app.services.tasks import TaskService
 
@@ -18,6 +21,7 @@ from app.services.tasks import TaskService
 class ChatbotAssistant(BaseAssistant):
     kind = "chatbot"
     purpose = "assistant.chatbot"
+    description = "General conversation, greetings, explanations, brainstorming; anything no other assistant owns."
 
 
 class PersonalisedAssistant(BaseAssistant):
@@ -25,6 +29,7 @@ class PersonalisedAssistant(BaseAssistant):
 
     kind = "personalised"
     purpose = "assistant.personalised"
+    description = "Replies shaped by the user's own profile, preferences, tone and style."
 
     def __init__(self, *args: Any, persona_id: str | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -69,6 +74,7 @@ class CalendarAssistant(BaseAssistant):
 
     kind = "calendar"
     purpose = "assistant.calendar"
+    description = "Meetings and events: what is on my calendar, schedule or create an event."
 
     async def system_prompt(self) -> str:
         now = datetime.now(timezone.utc).isoformat()
@@ -107,6 +113,7 @@ class TaskAssistant(BaseAssistant):
 
     kind = "tasks"
     purpose = "assistant.tasks"
+    description = "To-dos: add, find or complete a task; what do I need to do."
 
     async def system_prompt(self) -> str:
         return (
@@ -148,9 +155,48 @@ class TaskAssistant(BaseAssistant):
         }
 
 
+class NotesAssistant(BaseAssistant):
+    """Notes only: touches data exclusively through NoteService."""
+
+    kind = "notes"
+    purpose = "assistant.notes"
+    description = "The user's own notes: save a note, find or read what I wrote down."
+
+    async def system_prompt(self) -> str:
+        return (
+            "You manage the user's notes. To act, reply with ONE line: "
+            'ACTION {"tool": "search_notes", "args": {"query": "..."}} or '
+            'ACTION {"tool": "create_note", "args": {"title": "...", "body": "..."}}. '
+            "Otherwise answer briefly."
+        )
+
+    def tools(self) -> dict[str, ToolFn]:
+        svc = NoteService(self.session)
+
+        async def search_notes(args: dict[str, Any]) -> str:
+            rows = await svc.search(str(args.get("query", "")))
+            if not rows:
+                return "No matching notes."
+            return "Notes: " + "; ".join(f"{n.title or '(untitled)'}: {n.body[:120]} ({n.id})" for n in rows[:10])
+
+        async def create_note(args: dict[str, Any]) -> str:
+            try:
+                data = NoteCreate(**args)
+            except Exception as exc:  # noqa: BLE001
+                raise ValidationAppError(f"Invalid note arguments: {exc}") from exc
+            created = await svc.create(data)
+            return f"Saved note '{created.title or '(untitled)'}' ({created.id})."
+
+        return {"search_notes": search_notes, "create_note": create_note}
+
+
 ASSISTANTS: dict[str, type[BaseAssistant]] = {
     "chatbot": ChatbotAssistant,
     "personalised": PersonalisedAssistant,
     "calendar": CalendarAssistant,
     "tasks": TaskAssistant,
+    "notes": NotesAssistant,
+    "documents": DocumentQAAssistant,
+    "research": ResearchAssistant,
+    "tabular": TabularAssistant,
 }

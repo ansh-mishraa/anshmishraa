@@ -13,6 +13,7 @@ DEFAULT_MISSED_POLICY: dict[str, MissedPolicy] = {
     "daily_briefing": "merge",
     "import_upload": "run_late",
     "stream_demo": "drop",
+    "index_folder": "merge",  # many missed re-index requests collapse into one
 }
 
 

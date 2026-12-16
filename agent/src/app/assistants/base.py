@@ -28,6 +28,8 @@ class AssistantReply:
     model_id: str
     cost_usd: float
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    sources: list[dict[str, Any]] = field(default_factory=list)
+    conflicts: list[dict[str, Any]] = field(default_factory=list)
 
 
 def parse_action(text: str) -> tuple[str, dict[str, Any] | None]:
@@ -48,6 +50,8 @@ def parse_action(text: str) -> tuple[str, dict[str, Any] | None]:
 class BaseAssistant:
     kind = "chatbot"
     purpose = "assistant.chatbot"
+    # One line used by the router to decide when this assistant should handle a message.
+    description = "General conversation."
 
     def __init__(self, session: AsyncSession, gateway: LLMGateway) -> None:
         self.session = session
@@ -81,6 +85,18 @@ class BaseAssistant:
         if await self.session.get(Conversation, conversation_id) is None:
             raise NotFoundError(f"Conversation not found: {conversation_id}")
         return conversation_id
+
+    async def _open_turn(
+        self, text: str, conversation_id: str | None
+    ) -> tuple[str, list[ChatMessage]]:
+        """Shared by assistants that build their own prompt: ensure conversation, save user msg."""
+        conv_id = await self._ensure_conversation(conversation_id, text)
+        history = await self._history(conv_id)
+        await self.messages.create(conversation_id=conv_id, role="user", content=text)
+        return conv_id, history
+
+    async def _close_turn(self, conv_id: str, reply_text: str) -> None:
+        await self.messages.create(conversation_id=conv_id, role="assistant", content=reply_text)
 
     async def chat(self, text: str, *, conversation_id: str | None = None) -> AssistantReply:
         conv_id = await self._ensure_conversation(conversation_id, text)

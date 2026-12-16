@@ -15,6 +15,7 @@ from app.assistants.kinds import (
     TaskAssistant,
 )
 from app.db.base import Base
+from tests._db import create_schema
 from app.db.models import MemoryItem
 from app.llm.gateway import LLMGateway
 from app.llm.ledger import InMemoryLedger
@@ -29,7 +30,7 @@ async def session():
     engine = create_async_engine(get_settings().database_url)
     try:
         async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
+            await create_schema(conn)
     except OSError:
         await engine.dispose()
         pytest.skip("Postgres not available")

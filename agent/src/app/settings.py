@@ -29,6 +29,10 @@ SAFE_RELOAD_FIELDS = frozenset(
         "llm_fallback_order",
         "llm_fallback_on",
         "llm_context_max_chars",
+        "rag_top_k",
+        "rag_min_similarity",
+        "rag_max_sensitivity",
+        "job_lock_timeout_s",
     }
 )
 RESTART_REQUIRED_FIELDS = frozenset(
@@ -104,10 +108,28 @@ class Settings(BaseSettings):
     llm_fallback_on: str = "rate_limit,timeout,overloaded,server_error,unavailable"
     llm_context_max_chars: int = 12000
 
+    # M6 knowledge / RAG
+    # The access boundary is the M3 one: only folders inside WORKSPACE_ROOTS can be indexed/served.
+    # Folder names never indexed/served even inside an allowed root (comma-separated).
+    knowledge_denied_dirs: str = "accountant,journal,workspace-old"
+    # "fastembed" = real local ONNX model (one-time download, then offline); "hash" = offline/test.
+    # Must output 384 dims: all-MiniLM-L6-v2 (English) or paraphrase-multilingual-MiniLM-L12-v2 (Hindi+English).
+    embedding_backend: str = "fastembed"
+    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    rag_chunk_chars: int = 1200
+    rag_chunk_overlap: int = 150
+    rag_top_k: int = 6
+    rag_candidates: int = 20
+    rag_min_similarity: float = 0.35  # MiniLM cosine: related ~0.4-0.7, unrelated ~0-0.2
+    # highest sensitivity label an answer may draw on: Public < Internal < Confidential < Restricted
+    rag_max_sensitivity: str = "Confidential"
+
     # M4 jobs / streaming / uploads
     max_concurrent_jobs: int = 2
     job_poll_interval_ms: int = 500
     job_max_attempts: int = 5
+    # a "running" job whose lock is older than this is treated as crashed and re-claimed
+    job_lock_timeout_s: int = 600
     cache_ttl_seconds: int = 30
     upload_chunk_bytes: int = 256_000
     upload_max_bytes: int = 50_000_000

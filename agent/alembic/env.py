@@ -5,7 +5,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from dotenv import load_dotenv
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import engine_from_config, pool, text
 
 load_dotenv()
 
@@ -13,7 +13,12 @@ from app.db.base import Base
 from app.db.models import (  # noqa: F401 — register metadata for autogenerate
     CalendarEvent,
     ChangeHistory,
+    Chunk,
+    ChunkEmbedding,
     Conversation,
+    Document,
+    IndexState,
+    QualityRun,
     Job,
     JobAttempt,
     LlmUsage,
@@ -72,6 +77,9 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
+        # vector type must exist before any table that uses it (M6)
+        connection.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+        connection.commit()
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
             context.run_migrations()

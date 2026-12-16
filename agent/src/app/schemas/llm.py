@@ -54,9 +54,29 @@ class ChatRequest(BaseModel):
     persona_id: str | None = None
 
 
+class UnifiedChatRequest(ChatRequest):
+    """POST /v1/chat. Leave `assistant` empty and the router decides."""
+
+    assistant: str | None = None
+
+
+class RouteRead(BaseModel):
+    assistant: str
+    method: str
+    reason: str = ""
+
+
+class AssistantInfo(BaseModel):
+    kind: str
+    description: str
+
+
 class ChatResponse(BaseModel):
     conversation_id: str
     reply: str
     model_id: str
     cost_usd: float
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
+    sources: list[dict[str, Any]] = Field(default_factory=list)
+    conflicts: list[dict[str, Any]] = Field(default_factory=list)
+    route: RouteRead | None = None

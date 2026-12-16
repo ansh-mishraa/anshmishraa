@@ -68,9 +68,46 @@ class JobService:
         await get_progress_bus().publish(f"job:{job.id}", "cancel_requested", {})
         return job
 
+    async def reclaim_stale(self, now: datetime | None = None) -> int:
+        """Requeue (or kill) 'running' jobs whose worker stopped heartbeating (crashed/killed).
+
+        A live worker refreshes `locked_at` on every progress update, so only abandoned
+        jobs are older than `job_lock_timeout_s`. Returns how many jobs were touched.
+        """
+        now = now or _utcnow()
+        cutoff = now - timedelta(seconds=get_settings().job_lock_timeout_s)
+        rows = (
+            await self.session.execute(
+                select(Job).where(Job.status == "running", Job.locked_at < cutoff).with_for_update(skip_locked=True)
+            )
+        ).scalars().all()
+        for job in rows:
+            attempt = await self.session.scalar(
+                select(JobAttempt).where(JobAttempt.job_id == job.id, JobAttempt.attempt_no == job.attempts)
+            )
+            if attempt is not None and attempt.status == "running":
+                attempt.status = "abandoned"
+                attempt.error = "worker lock expired"
+                attempt.finished_at = now
+            job.locked_by = None
+            if job.attempts >= job.max_attempts:
+                job.status = "dead"
+                job.error = "worker lock expired"
+                job.finished_at = now
+            else:
+                job.status = "queued"
+                job.run_after = now
+            get_observability().record(
+                "job.reclaimed", status="error", measures={"job_id": job.id, "kind": job.kind, "to": job.status}
+            )
+        if rows:
+            await self.session.flush()
+        return len(rows)
+
     async def claim_next(self, worker_id: str) -> Job | None:
         """Claim one due queued job with SKIP LOCKED."""
         now = _utcnow()
+        await self.reclaim_stale(now)
         result = await self.session.execute(
             text(
                 """
@@ -116,6 +153,7 @@ class JobService:
     async def set_progress(self, job_id: str, progress: dict[str, Any]) -> None:
         job = await self.get(job_id)
         job.progress_json = progress
+        job.locked_at = _utcnow()  # heartbeat: proves the worker is alive
         await self.session.flush()
         await get_progress_bus().publish(f"job:{job_id}", "progress", progress)
 

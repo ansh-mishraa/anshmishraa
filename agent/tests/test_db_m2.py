@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.db.base import Base
+from tests._db import create_schema
 from app.db.models import Conversation  # noqa: F401 — registers metadata
 from app.db.models import Message, Note, Task, Workflow, MemoryItem, CalendarEvent, ChangeHistory  # noqa: F401
 from app.db.repositories import MessageRepository, NoteRepository, TaskRepository, purge_expired
@@ -37,7 +38,7 @@ async def session():
     engine = create_async_engine(url, pool_pre_ping=True)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+        await create_schema(conn)
 
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory() as sess:

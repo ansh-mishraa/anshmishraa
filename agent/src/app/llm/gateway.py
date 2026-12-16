@@ -207,8 +207,9 @@ class LLMGateway:
             },
         )
         logger.info(
-            "llm call model=%s requested=%s ok=%s tokens=%s/%s cost=%.6f",
-            used, requested, success, in_tok, out_tok, cost,
+            # %s only: the log redaction filter stringifies args, which breaks numeric formats
+            "llm call model=%s requested=%s ok=%s tokens=%s/%s cost=%s",
+            used, requested, success, in_tok, out_tok, f"{cost:.6f}",
         )
         if self.ledger is not None:
             await self.ledger.record(entry)

@@ -9,6 +9,7 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+import pgvector.sqlalchemy  # noqa: F401 — autogenerate emits pgvector types
 ${imports if imports else ""}
 
 # revision identifiers, used by Alembic.

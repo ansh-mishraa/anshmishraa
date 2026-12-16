@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any, Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -65,7 +66,45 @@ async def handle_stream_demo(session: AsyncSession, job: Job) -> dict[str, Any]:
     return {"ok": True}
 
 
+async def handle_index_folder(session: AsyncSession, job: Job) -> dict[str, Any]:
+    """Index (or repair/rebuild) an allowlisted folder. Resumable: reruns skip unchanged files."""
+    from app.db.session import get_session_factory
+    from app.knowledge.indexer import KnowledgeIndexer
+
+    svc = JobService(session)
+    root = str(job.payload.get("root") or "")
+    mode = str(job.payload.get("mode") or "index")
+    force = bool(job.payload.get("force"))
+    last_commit = 0.0
+
+    async def on_progress(progress: dict[str, Any]) -> None:
+        nonlocal last_commit
+        await svc.set_progress(job.id, progress)
+        now = time.monotonic()
+        if now - last_commit >= 1.0:
+            # Commit so progress is visible and the job row is not locked against cancel requests.
+            await session.commit()
+            last_commit = now
+
+    async def should_cancel() -> bool:
+        await session.refresh(job)
+        return bool(job.cancel_requested)
+
+    indexer = KnowledgeIndexer(get_session_factory())
+    kwargs = {"job_id": job.id, "on_progress": on_progress, "should_cancel": should_cancel}
+    if mode == "repair":
+        report = await indexer.repair(root, **kwargs)
+    elif mode == "rebuild":
+        report = await indexer.rebuild(root, **kwargs)
+    else:
+        report = await indexer.index(root, force=force, **kwargs)
+    if report.cancelled:
+        raise RuntimeError("cancelled")
+    return report.as_dict()
+
+
 HANDLERS: dict[str, Handler] = {
+    "index_folder": handle_index_folder,
     "echo": handle_echo,
     "sleep": handle_sleep,
     "reminder": handle_reminder,
